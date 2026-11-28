@@ -2,8 +2,10 @@
 
 ## What this is
 
-Mailroom is a command-line tool for one newsletter: MezbanPOS Newsletter.
-It reads the subscribers, checks an issue, and sends it to a practice mail server.
+MezbanPOS is a restaurant management system. Mailroom is a command-line tool for
+its newsletter: it reads subscribers, checks an issue, and sends it to a practice
+mail server. Newsletter content should reflect MezbanPOS and restaurant
+management, not an unrelated product or business.
 
 ## Rules
 
@@ -11,6 +13,7 @@ It reads the subscribers, checks an issue, and sends it to a practice mail serve
 - Never use a real person's email address. Use addresses at @example.com, and @resend.dev for practice sends.
 - Commit and push after every step.
 - Behaviors first. I give the expected answers, you write them as pytest tests, show them failing, then write the code.
+- I decide the test cases and their expected answers. Never change an expected answer to make a test pass.
 - When something breaks, show the full error before changing anything.
 
 ## How I learn
