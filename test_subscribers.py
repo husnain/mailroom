@@ -1,4 +1,4 @@
-from mailroom import read_subscribers, count_total, count_by_group
+from mailroom.subscribers import read_subscribers, count_total, count_by_group
 
 rows = read_subscribers("data/subscribers.csv")
 
