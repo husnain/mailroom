@@ -9,7 +9,7 @@ import httpx
 import pytest
 
 from mailroom.issue import Issue, read_issue
-from mailroom.send import make_plan, send_one, send_plan_concurrent
+from mailroom.send import idempotency_key, make_plan, send_one, send_plan_concurrent
 from mailroom.subscribers import read_subscribers
 
 subscribers, _ = read_subscribers("data/subscribers.csv")
@@ -72,7 +72,10 @@ def test_send_one_posts_and_reads_back():
     post_resp.json.return_value = {"id": "test-id-123"}
 
     get_resp = MagicMock()
+    get_resp.status_code = 200
     get_resp.json.return_value = {"status": "delivered"}
+
+    expected_key = idempotency_key(one, "test@example.com")
 
     with patch("mailroom.send.httpx.Client") as MockClient:
         client = MockClient.return_value.__enter__.return_value
@@ -85,7 +88,7 @@ def test_send_one_posts_and_reads_back():
     assert result["email_status"] == "delivered"
     client.post.assert_called_once_with(
         "http://localhost:4000/emails",
-        headers={"Authorization": "Bearer re_practice"},
+        headers={"Authorization": "Bearer re_practice", "Idempotency-Key": expected_key},
         json={
             "from": "onboarding@resend.dev",
             "to": "test@example.com",
@@ -95,7 +98,7 @@ def test_send_one_posts_and_reads_back():
     )
     client.get.assert_called_once_with(
         "http://localhost:4000/emails/test-id-123",
-        headers={"Authorization": "Bearer re_practice"},
+        headers={"Authorization": "Bearer re_practice", "Idempotency-Key": expected_key},
     )
 
 
@@ -137,8 +140,9 @@ def test_send_one_raises_on_connect_error():
     with patch("mailroom.send.httpx.Client") as MockClient:
         client = MockClient.return_value.__enter__.return_value
         client.post.side_effect = httpx.ConnectError("connection refused")
-        with pytest.raises(ValueError, match="Practice server is not running"):
-            send_one(one, "test@example.com")
+        with patch("mailroom.send.time.sleep"):
+            with pytest.raises(ValueError, match="Practice server is not running"):
+                send_one(one, "test@example.com")
 
 
 _PLAN_3 = [
@@ -215,3 +219,175 @@ def test_send_plan_concurrent_never_exceeds_limit() -> None:
         send_plan_concurrent(_PLAN_10, latency=0.0, limit=5)
 
     assert max_active[0] <= 5
+
+
+# ── idempotency key ──────────────────────────────────────────────────────────
+
+def test_idempotency_key_is_stable() -> None:
+    one = Issue(subject="Sub", preview="Pre", body="Body", links=[])
+    assert idempotency_key(one, "a@example.com") == idempotency_key(one, "a@example.com")
+
+
+def test_idempotency_key_differs_by_recipient() -> None:
+    one = Issue(subject="Sub", preview="Pre", body="Body", links=[])
+    assert idempotency_key(one, "a@example.com") != idempotency_key(one, "b@example.com")
+
+
+def test_idempotency_key_differs_by_subject() -> None:
+    a = Issue(subject="Sub A", preview="Pre", body="Body", links=[])
+    b = Issue(subject="Sub B", preview="Pre", body="Body", links=[])
+    assert idempotency_key(a, "a@example.com") != idempotency_key(b, "a@example.com")
+
+
+# ── retry behaviour ──────────────────────────────────────────────────────────
+
+def _ok_post(email_id: str = "ok-id") -> MagicMock:
+    r = MagicMock()
+    r.status_code = 200
+    r.json.return_value = {"id": email_id}
+    return r
+
+
+def _ok_get() -> MagicMock:
+    r = MagicMock()
+    r.status_code = 200
+    r.json.return_value = {"status": "delivered"}
+    return r
+
+
+def test_send_one_retries_on_connect_error_then_succeeds() -> None:
+    one = Issue(subject="Sub", preview="Pre", body="Body", links=[])
+    with patch("mailroom.send.httpx.Client") as MockClient:
+        client = MockClient.return_value.__enter__.return_value
+        client.post.side_effect = [httpx.ConnectError("refused"), _ok_post()]
+        client.get.return_value = _ok_get()
+        with patch("mailroom.send.time.sleep"):
+            result = send_one(one, "test@example.com")
+    assert result["id"] == "ok-id"
+    assert client.post.call_count == 2
+
+
+def test_send_one_retries_on_timeout_then_succeeds() -> None:
+    one = Issue(subject="Sub", preview="Pre", body="Body", links=[])
+    with patch("mailroom.send.httpx.Client") as MockClient:
+        client = MockClient.return_value.__enter__.return_value
+        client.post.side_effect = [httpx.TimeoutException("timed out"), _ok_post()]
+        client.get.return_value = _ok_get()
+        with patch("mailroom.send.time.sleep"):
+            result = send_one(one, "test@example.com")
+    assert result["id"] == "ok-id"
+    assert client.post.call_count == 2
+
+
+def test_send_one_retries_on_429() -> None:
+    one = Issue(subject="Sub", preview="Pre", body="Body", links=[])
+    rate = MagicMock()
+    rate.status_code = 429
+    with patch("mailroom.send.httpx.Client") as MockClient:
+        client = MockClient.return_value.__enter__.return_value
+        client.post.side_effect = [rate, _ok_post()]
+        client.get.return_value = _ok_get()
+        with patch("mailroom.send.time.sleep"):
+            result = send_one(one, "test@example.com")
+    assert result["id"] == "ok-id"
+    assert client.post.call_count == 2
+
+
+def test_send_one_retries_on_500() -> None:
+    one = Issue(subject="Sub", preview="Pre", body="Body", links=[])
+    err = MagicMock()
+    err.status_code = 500
+    with patch("mailroom.send.httpx.Client") as MockClient:
+        client = MockClient.return_value.__enter__.return_value
+        client.post.side_effect = [err, _ok_post()]
+        client.get.return_value = _ok_get()
+        with patch("mailroom.send.time.sleep"):
+            result = send_one(one, "test@example.com")
+    assert result["id"] == "ok-id"
+    assert client.post.call_count == 2
+
+
+def test_send_one_does_not_retry_on_422() -> None:
+    one = Issue(subject="Sub", preview="Pre", body="Body", links=[])
+    bad = MagicMock()
+    bad.status_code = 422
+    bad.json.return_value = {"message": "Missing required field"}
+    with patch("mailroom.send.httpx.Client") as MockClient:
+        client = MockClient.return_value.__enter__.return_value
+        client.post.return_value = bad
+        with patch("mailroom.send.time.sleep") as mock_sleep:
+            with pytest.raises(ValueError, match="Missing required field"):
+                send_one(one, "test@example.com")
+    assert client.post.call_count == 1
+    mock_sleep.assert_not_called()
+
+
+def test_send_one_raises_after_max_retries() -> None:
+    one = Issue(subject="Sub", preview="Pre", body="Body", links=[])
+    with patch("mailroom.send.httpx.Client") as MockClient:
+        client = MockClient.return_value.__enter__.return_value
+        client.post.side_effect = httpx.ConnectError("refused")
+        with patch("mailroom.send.time.sleep"):
+            with pytest.raises(ValueError, match="Practice server"):
+                send_one(one, "test@example.com")
+    assert client.post.call_count == 3
+
+
+def test_send_one_sleep_grows() -> None:
+    one = Issue(subject="Sub", preview="Pre", body="Body", links=[])
+    with patch("mailroom.send.httpx.Client") as MockClient:
+        client = MockClient.return_value.__enter__.return_value
+        client.post.side_effect = httpx.ConnectError("refused")
+        with patch("mailroom.send.time.sleep") as mock_sleep:
+            with pytest.raises(ValueError):
+                send_one(one, "test@example.com")
+    sleeps = [call.args[0] for call in mock_sleep.call_args_list]
+    assert len(sleeps) == 2
+    assert sleeps[1] > sleeps[0]
+
+
+# ── live server integration (skipped when server is not running) ─────────────
+
+def _server_running() -> bool:
+    try:
+        import requests as _req
+        _req.get("http://localhost:4000", timeout=1)
+        return True
+    except Exception:
+        return False
+
+
+live = pytest.mark.skipif(not _server_running(), reason="practice server not running")
+
+
+@live
+def test_live_same_key_sends_one_email() -> None:
+    one = Issue(subject="MezbanPOS Idempotency Check", preview="Pre", body="Hello", links=[])
+    r1 = send_one(one, "idempotency@resend.dev")
+    r2 = send_one(one, "idempotency@resend.dev")
+    assert r1["id"] == r2["id"]
+
+
+@live
+def test_live_same_key_different_subject_conflicts() -> None:
+    """Send key K with subject A, then reuse K with subject B → server returns 409."""
+    one = Issue(subject="MezbanPOS Conflict Test", preview="Pre", body="Hello", links=[])
+    to = "conflict@resend.dev"
+    key = idempotency_key(one, to)
+
+    send_one(one, to)
+
+    base_url = os.getenv("RESEND_API_URL", "http://localhost:4000")
+    api_key = os.getenv("RESEND_API_KEY", "re_practice")
+    with httpx.Client() as client:
+        resp = client.post(
+            f"{base_url}/emails",
+            headers={"Authorization": f"Bearer {api_key}", "Idempotency-Key": key},
+            json={
+                "from": "onboarding@resend.dev",
+                "to": to,
+                "subject": "A completely different subject",
+                "text": "Hello",
+            },
+        )
+    assert resp.status_code == 409

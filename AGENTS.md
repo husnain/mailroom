@@ -28,6 +28,12 @@ The API key and server address come from the environment (`RESEND_API_KEY`, `RES
 Sending works only against localhost.
 Handle each HTTP status on purpose. Never retry a 4xx.
 
+Retry only what can succeed later: connection failure, timeout, 429, and 5xx.
+Never retry a permanent client error (any other 4xx). At most 3 attempts, with growing waits between them.
+
+Every send has an idempotency key derived from the issue subject and the recipient address.
+The key makes retries safe: the server treats a duplicate key as the same request and returns the same result instead of sending a second email.
+
 `send_plan(plan, latency)` sends sequentially, sleeping `latency` seconds before each request.
 `send_plan_concurrent(plan, latency, limit)` sends with asyncio, at most `limit` at a time, results always in plan order.
 Both return `(results, elapsed_seconds)`.
