@@ -10,6 +10,9 @@ def check(issue: Issue) -> list[str]:
     if len("Preview: " + issue.preview) > 90:
         problems.append("Preview: line is too long (over 90 characters)")
 
+    if issue.preview == issue.subject:
+        problems.append("Preview must not repeat the subject")
+
     if "{{first_name}}" not in issue.body:
         problems.append("{{first_name}} is missing from the body")
 

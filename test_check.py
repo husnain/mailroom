@@ -57,6 +57,16 @@ def test_two_links_has_one_problem():
     assert len(check(issue)) == 1
 
 
+def test_preview_repeating_subject_has_one_problem():
+    issue = Issue(
+        subject=VALID.subject,
+        preview=VALID.subject,
+        body=VALID.body,
+        links=VALID.links,
+    )
+    assert len(check(issue)) == 1
+
+
 def test_no_footer_and_no_greeting_has_two_problems():
     issue = Issue(
         subject=VALID.subject,
