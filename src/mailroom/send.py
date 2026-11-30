@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import json
 import os
 import time
 from datetime import date
@@ -97,6 +98,7 @@ def make_plan(
         body = body.replace("{{address}}", COMPANY_ADDRESS)
         entries.append({
             "to": s.email,
+            "group": s.group,
             "subject": issue.subject,
             "body": body,
             "run_date": run_date.isoformat(),
@@ -107,6 +109,7 @@ def make_plan(
 def send_plan(
     plan: list[dict[str, str]],
     latency: float,
+    outbox_path: str = "outbox/sent.json",
 ) -> tuple[list[dict[str, str]], float]:
     base_url = os.getenv("RESEND_API_URL", "http://localhost:4000")
     api_key = os.getenv("RESEND_API_KEY", "re_practice")
@@ -155,6 +158,7 @@ def send_plan(
                     email_status: str = get_resp.json()["status"]
                     results.append({
                         "to": entry["to"],
+                        "group": entry.get("group", ""),
                         "id": email_id,
                         "email_status": email_status,
                     })
@@ -169,6 +173,14 @@ def send_plan(
                     continue
             else:
                 raise last_exc or ValueError("Send failed after 3 attempts")
+
+    os.makedirs(os.path.dirname(outbox_path), exist_ok=True)
+    with open(outbox_path, "w", encoding="utf-8") as f:
+        json.dump(
+            [{"id": r["id"], "to": r["to"], "group": r["group"], "status": r["email_status"]} for r in results],
+            f,
+            indent=2,
+        )
 
     return results, time.monotonic() - start
 
@@ -222,6 +234,7 @@ async def _send_plan_async(
                         email_status: str = get_resp.json()["status"]
                         return {
                             "to": entry["to"],
+                            "group": entry.get("group", ""),
                             "id": email_id,
                             "email_status": email_status,
                         }
@@ -242,6 +255,7 @@ def send_plan_concurrent(
     plan: list[dict[str, str]],
     latency: float,
     limit: int,
+    outbox_path: str = "outbox/sent.json",
 ) -> tuple[list[dict[str, str]], float]:
     base_url = os.getenv("RESEND_API_URL", "http://localhost:4000")
     api_key = os.getenv("RESEND_API_KEY", "re_practice")
@@ -252,4 +266,13 @@ def send_plan_concurrent(
     headers = {"Authorization": f"Bearer {api_key}"}
     start = time.monotonic()
     results = asyncio.run(_send_plan_async(plan, latency, limit, base_url, headers))
+
+    os.makedirs(os.path.dirname(outbox_path), exist_ok=True)
+    with open(outbox_path, "w", encoding="utf-8") as f:
+        json.dump(
+            [{"id": r["id"], "to": r["to"], "group": r["group"], "status": r["email_status"]} for r in results],
+            f,
+            indent=2,
+        )
+
     return results, time.monotonic() - start
