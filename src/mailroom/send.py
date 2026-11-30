@@ -1,4 +1,6 @@
+import asyncio
 import os
+import time
 from datetime import date
 from urllib.parse import urlparse
 
@@ -69,3 +71,94 @@ def make_plan(
             "run_date": run_date.isoformat(),
         })
     return entries
+
+
+def send_plan(
+    plan: list[dict[str, str]],
+    latency: float,
+) -> tuple[list[dict[str, str]], float]:
+    base_url = os.getenv("RESEND_API_URL", "http://localhost:4000")
+    api_key = os.getenv("RESEND_API_KEY", "re_practice")
+
+    if urlparse(base_url).hostname != "localhost":
+        raise ValueError(f"Refusing to send: {base_url} is not localhost")
+
+    headers = {"Authorization": f"Bearer {api_key}"}
+    results: list[dict[str, str]] = []
+    start = time.monotonic()
+
+    try:
+        with httpx.Client() as client:
+            for entry in plan:
+                time.sleep(latency)
+                post_resp = client.post(
+                    f"{base_url}/emails",
+                    headers=headers,
+                    json={"from": _FROM, "to": entry["to"], "subject": entry["subject"], "text": entry["body"]},
+                )
+                if post_resp.status_code == 422:
+                    raise ValueError(post_resp.json()["message"])
+                email_id: str = post_resp.json()["id"]
+                get_resp = client.get(f"{base_url}/emails/{email_id}", headers=headers)
+                if get_resp.status_code == 404:
+                    raise ValueError(f"unknown email id: {email_id}")
+                email_status: str = get_resp.json()["status"]
+                results.append({"to": entry["to"], "id": email_id, "email_status": email_status})
+    except httpx.ConnectError:
+        raise ValueError(
+            "Practice server is not running. Start it with: npx emulate start --service resend"
+        )
+
+    return results, time.monotonic() - start
+
+
+async def _send_plan_async(
+    plan: list[dict[str, str]],
+    latency: float,
+    limit: int,
+    base_url: str,
+    headers: dict[str, str],
+) -> list[dict[str, str]]:
+    sem = asyncio.Semaphore(limit)
+
+    async def send_entry(entry: dict[str, str]) -> dict[str, str]:
+        async with sem:
+            await asyncio.sleep(latency)
+            try:
+                async with httpx.AsyncClient() as client:
+                    post_resp = await client.post(
+                        f"{base_url}/emails",
+                        headers=headers,
+                        json={"from": _FROM, "to": entry["to"], "subject": entry["subject"], "text": entry["body"]},
+                    )
+                    if post_resp.status_code == 422:
+                        raise ValueError(post_resp.json()["message"])
+                    email_id: str = post_resp.json()["id"]
+                    get_resp = await client.get(f"{base_url}/emails/{email_id}", headers=headers)
+                    if get_resp.status_code == 404:
+                        raise ValueError(f"unknown email id: {email_id}")
+                    email_status: str = get_resp.json()["status"]
+                    return {"to": entry["to"], "id": email_id, "email_status": email_status}
+            except httpx.ConnectError:
+                raise ValueError(
+                    "Practice server is not running. Start it with: npx emulate start --service resend"
+                )
+
+    return list(await asyncio.gather(*[send_entry(e) for e in plan]))
+
+
+def send_plan_concurrent(
+    plan: list[dict[str, str]],
+    latency: float,
+    limit: int,
+) -> tuple[list[dict[str, str]], float]:
+    base_url = os.getenv("RESEND_API_URL", "http://localhost:4000")
+    api_key = os.getenv("RESEND_API_KEY", "re_practice")
+
+    if urlparse(base_url).hostname != "localhost":
+        raise ValueError(f"Refusing to send: {base_url} is not localhost")
+
+    headers = {"Authorization": f"Bearer {api_key}"}
+    start = time.monotonic()
+    results = asyncio.run(_send_plan_async(plan, latency, limit, base_url, headers))
+    return results, time.monotonic() - start

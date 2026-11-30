@@ -1,13 +1,15 @@
+import asyncio
 import os
 import subprocess
 from datetime import date
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
 
 from mailroom.issue import Issue, read_issue
-from mailroom.send import make_plan, send_one
+from mailroom.send import make_plan, send_one, send_plan_concurrent
 from mailroom.subscribers import read_subscribers
 
 subscribers, _ = read_subscribers("data/subscribers.csv")
@@ -137,3 +139,79 @@ def test_send_one_raises_on_connect_error():
         client.post.side_effect = httpx.ConnectError("connection refused")
         with pytest.raises(ValueError, match="Practice server is not running"):
             send_one(one, "test@example.com")
+
+
+_PLAN_3 = [
+    {"to": f"user{i}@example.com", "subject": "Subject", "body": f"body{i}", "run_date": "2026-12-07"}
+    for i in range(3)
+]
+
+_PLAN_10 = [
+    {"to": f"user{i}@example.com", "subject": "Subject", "body": f"body{i}", "run_date": "2026-12-07"}
+    for i in range(10)
+]
+
+
+def test_send_plan_concurrent_keeps_order() -> None:
+    # user0 is slowest; without gather's ordering, it would appear last in results.
+    delays = [0.05, 0.0, 0.02]
+
+    class FakeAsyncClient:
+        async def __aenter__(self) -> "FakeAsyncClient":
+            return self
+
+        async def __aexit__(self, *args: object) -> None:
+            pass
+
+        async def post(self, url: str, **kwargs: Any) -> MagicMock:
+            to: str = kwargs["json"]["to"]  # type: ignore[index]
+            user_num = int(to[4])
+            await asyncio.sleep(delays[user_num])
+            resp = MagicMock()
+            resp.status_code = 200
+            resp.json.return_value = {"id": f"id-user{user_num}"}
+            return resp
+
+        async def get(self, url: str, **kwargs: Any) -> MagicMock:
+            resp = MagicMock()
+            resp.status_code = 200
+            resp.json.return_value = {"status": "delivered"}
+            return resp
+
+    with patch("mailroom.send.httpx.AsyncClient", FakeAsyncClient):
+        results, _ = send_plan_concurrent(_PLAN_3, latency=0.0, limit=3)
+
+    for i in range(3):
+        assert results[i]["to"] == _PLAN_3[i]["to"]
+
+
+def test_send_plan_concurrent_never_exceeds_limit() -> None:
+    active = [0]
+    max_active = [0]
+
+    class FakeAsyncClient:
+        async def __aenter__(self) -> "FakeAsyncClient":
+            active[0] += 1
+            max_active[0] = max(max_active[0], active[0])
+            await asyncio.sleep(0.01)
+            return self
+
+        async def __aexit__(self, *args: object) -> None:
+            active[0] -= 1
+
+        async def post(self, url: str, **kwargs: Any) -> MagicMock:
+            resp = MagicMock()
+            resp.status_code = 200
+            resp.json.return_value = {"id": "some-id"}
+            return resp
+
+        async def get(self, url: str, **kwargs: Any) -> MagicMock:
+            resp = MagicMock()
+            resp.status_code = 200
+            resp.json.return_value = {"status": "delivered"}
+            return resp
+
+    with patch("mailroom.send.httpx.AsyncClient", FakeAsyncClient):
+        send_plan_concurrent(_PLAN_10, latency=0.0, limit=5)
+
+    assert max_active[0] <= 5

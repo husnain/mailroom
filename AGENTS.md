@@ -28,6 +28,10 @@ The API key and server address come from the environment (`RESEND_API_KEY`, `RES
 Sending works only against localhost.
 Handle each HTTP status on purpose. Never retry a 4xx.
 
+`send_plan(plan, latency)` sends sequentially, sleeping `latency` seconds before each request.
+`send_plan_concurrent(plan, latency, limit)` sends with asyncio, at most `limit` at a time, results always in plan order.
+Both return `(results, elapsed_seconds)`.
+
 ## How I learn
 
 - I am new to Python. I have completed up to 14.6 of https://agentfactory.panaversity.org/building-ai-workers/programming-fundamentals/ and I update this number as I learn.

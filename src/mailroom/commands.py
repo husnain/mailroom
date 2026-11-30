@@ -6,7 +6,7 @@ from datetime import date
 from mailroom.subscribers import read_subscribers, count_total, count_by_group
 from mailroom.issue import read_issue
 from mailroom.checks import check
-from mailroom.send import make_plan, send_one
+from mailroom.send import make_plan, send_one, send_plan, send_plan_concurrent
 
 
 def show_subscribers() -> None:
@@ -72,8 +72,9 @@ def main() -> None:
         print(f"{code} {phrase}: {result['id']}")
         print(result["email_status"])
     elif len(sys.argv) >= 3 and sys.argv[1] == "send":
-        if "--dry-run" not in sys.argv:
+        if "--dry-run" not in sys.argv and "--latency" not in sys.argv:
             print("Usage: uv run mailroom send <issue> --dry-run [--run-date YYYY-MM-DD]")
+            print("       uv run mailroom send <issue> --run-date YYYY-MM-DD --latency SECS [--at-once N]")
             sys.exit(2)
         issue_path = sys.argv[2]
         run_date = date.today()
@@ -98,13 +99,32 @@ def main() -> None:
         for p in sub_problems:
             print(f"row {p.row}, {p.field}: {p.message}")
         plan = make_plan(good, issue, run_date)
-        os.makedirs("outbox", exist_ok=True)
-        with open("outbox/plan.json", "w", encoding="utf-8") as f:
-            json.dump(plan, f, indent=2)
-        print(f"Plan written: {len(plan)} entries.")
+        if "--dry-run" in sys.argv:
+            os.makedirs("outbox", exist_ok=True)
+            with open("outbox/plan.json", "w", encoding="utf-8") as f:
+                json.dump(plan, f, indent=2)
+            print(f"Plan written: {len(plan)} entries.")
+        else:
+            latency_idx = sys.argv.index("--latency")
+            latency = float(sys.argv[latency_idx + 1])
+            try:
+                if "--at-once" in sys.argv:
+                    at_once_idx = sys.argv.index("--at-once")
+                    limit = int(sys.argv[at_once_idx + 1])
+                    results, elapsed = send_plan_concurrent(plan, latency, limit)
+                else:
+                    results, elapsed = send_plan(plan, latency)
+            except ValueError as e:
+                print(str(e))
+                sys.exit(1)
+            total = len(results)
+            for i, r in enumerate(results, 1):
+                print(f"{i}/{total}: {r['to']} {r['id']} {r['email_status']}")
+            print(f"Done: {total} sent in {elapsed:.1f}s")
     else:
         print("Usage: uv run mailroom subscribers")
         print("       uv run mailroom check <issue-file>")
         print("       uv run mailroom import <file>")
         print("       uv run mailroom send <issue> --dry-run [--run-date YYYY-MM-DD]")
+        print("       uv run mailroom send <issue> --run-date YYYY-MM-DD --latency SECS [--at-once N]")
         print("       uv run mailroom send-one <issue> --to <email>")
