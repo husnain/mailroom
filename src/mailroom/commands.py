@@ -7,6 +7,7 @@ from mailroom.subscribers import read_subscribers, count_total, count_by_group
 from mailroom.issue import read_issue
 from mailroom.checks import check
 from mailroom.send import make_plan, send_one, send_plan, send_plan_concurrent
+from mailroom.report import read_sent, summarize
 
 
 def show_subscribers() -> None:
@@ -121,6 +122,22 @@ def main() -> None:
             for i, r in enumerate(results, 1):
                 print(f"{i}/{total}: {r['to']} {r['id']} {r['email_status']}")
             print(f"Done: {total} sent in {elapsed:.1f}s")
+    elif len(sys.argv) > 1 and sys.argv[1] == "report":
+        sent_path = "outbox/sent.json"
+        try:
+            records = read_sent(sent_path)
+        except FileNotFoundError:
+            print(f"No such file: {sent_path}. Run send first.")
+            sys.exit(2)
+        counts, failures = summarize(records)
+        for group, n in counts.items():
+            print(f"{group}: {n}")
+        if failures:
+            print(f"Failures: {len(failures)}")
+            for r in failures:
+                print(f"  {r['to']} {r['id']} {r['status']}")
+        else:
+            print("No failures.")
     else:
         print("Usage: uv run mailroom subscribers")
         print("       uv run mailroom check <issue-file>")
@@ -128,3 +145,4 @@ def main() -> None:
         print("       uv run mailroom send <issue> --dry-run [--run-date YYYY-MM-DD]")
         print("       uv run mailroom send <issue> --run-date YYYY-MM-DD --latency SECS [--at-once N]")
         print("       uv run mailroom send-one <issue> --to <email>")
+        print("       uv run mailroom report")
