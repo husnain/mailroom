@@ -16,6 +16,8 @@ management, not an unrelated product or business.
 - Every change goes on a branch and arrives as a pull request.
 - Behaviors first. I give the expected answers, you write them as pytest tests, show them failing, then write the code.
 - I decide the test cases and their expected answers. Never change an expected answer to make a test pass.
+- Tests first: the preview must not repeat the subject.
+- A pull request shows its evidence: the real output of pytest, pyright, and mailroom check.
 - When something breaks, show the full error before changing anything.
 - Every function has type hints on all parameters and the return value.
 - pyright must be clean. Fix the call, not the hint.
