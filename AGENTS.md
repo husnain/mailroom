@@ -11,7 +11,7 @@ management, not an unrelated product or business.
 
 - One module per job. Only the commands module prints.
 - Use uv for everything: running code, adding packages, running tests.
-- Never use a real person's email address. Use addresses at @example.com, and @resend.dev for practice sends.
+- Never use a real person's email address. Practice sends go only to @example.com and @resend.dev. Mailroom's guard enforces this rule automatically.
 - Commit and push after every step.
 - Every change goes on a branch and arrives as a pull request.
 - Behaviors first. I give the expected answers, you write them as pytest tests, show them failing, then write the code.
