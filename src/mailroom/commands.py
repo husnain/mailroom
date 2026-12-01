@@ -10,8 +10,7 @@ from mailroom.send import make_plan, send_one, send_plan, send_plan_concurrent
 from mailroom.report import read_sent, summarize
 
 
-def show_subscribers() -> None:
-    path = "data/subscribers.csv"
+def show_subscribers(path: str) -> None:
     try:
         good, problems = read_subscribers(path)
     except FileNotFoundError:
@@ -32,7 +31,11 @@ def show_subscribers() -> None:
 
 def main() -> None:
     if len(sys.argv) > 1 and sys.argv[1] == "subscribers":
-        show_subscribers()
+        sub_path = "data/subscribers.csv"
+        if "--subscribers" in sys.argv:
+            idx = sys.argv.index("--subscribers")
+            sub_path = sys.argv[idx + 1]
+        show_subscribers(sub_path)
     elif len(sys.argv) > 2 and sys.argv[1] == "check":
         issue = read_issue(sys.argv[2])
         problems = check(issue)
@@ -89,6 +92,9 @@ def main() -> None:
                 print(p)
             sys.exit(1)
         sub_path = "data/subscribers.csv"
+        if "--subscribers" in sys.argv:
+            idx = sys.argv.index("--subscribers")
+            sub_path = sys.argv[idx + 1]
         try:
             good, sub_problems = read_subscribers(sub_path, run_date=run_date)
         except FileNotFoundError:
@@ -139,10 +145,10 @@ def main() -> None:
         else:
             print("No failures.")
     else:
-        print("Usage: uv run mailroom subscribers")
+        print("Usage: uv run mailroom subscribers [--subscribers <file>]")
         print("       uv run mailroom check <issue-file>")
         print("       uv run mailroom import <file>")
-        print("       uv run mailroom send <issue> --dry-run [--run-date YYYY-MM-DD]")
-        print("       uv run mailroom send <issue> --run-date YYYY-MM-DD --latency SECS [--at-once N]")
+        print("       uv run mailroom send <issue> --dry-run [--run-date YYYY-MM-DD] [--subscribers <file>]")
+        print("       uv run mailroom send <issue> --run-date YYYY-MM-DD --latency SECS [--at-once N] [--subscribers <file>]")
         print("       uv run mailroom send-one <issue> --to <email>")
         print("       uv run mailroom report")
