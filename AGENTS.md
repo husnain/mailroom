@@ -52,3 +52,7 @@ Both return `(results, elapsed_seconds)`.
 - **subscriber**: a person who has opted in to receive the newsletter.
 - **issue**: one edition of the newsletter, identified by its subject line.
 - **send plan**: the list of (subscriber, issue) pairs that will be emailed in one run.
+
+## Glossary note
+
+MezbanPOS is spelled with a capital P, O, and S.
