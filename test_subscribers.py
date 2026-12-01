@@ -1,5 +1,5 @@
 from datetime import date
-from mailroom.subscribers import read_subscribers, count_total, count_by_group, joined_last_30_days, Problem
+from mailroom.subscribers import read_subscribers, count_total, count_by_group, joined_last_30_days
 
 subscribers, _ = read_subscribers("data/subscribers.csv")
 
@@ -27,7 +27,7 @@ def test_daily_drinkers_has_8_subscribers():
 
 
 def test_joined_last_30_days_with_run_date_2026_11_20():
-    assert joined_last_30_days(subscribers, date(2026, 11, 20)) == ...
+    assert len(joined_last_30_days(subscribers, date(2026, 11, 20))) == 7
 
 
 def test_new_signups_gives_2_good_subscribers():
