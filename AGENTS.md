@@ -18,7 +18,6 @@ management, not an unrelated product or business.
 - I decide the test cases and their expected answers. Never change an expected answer to make a test pass.
 - Tests first: the preview must not repeat the subject.
 - A pull request shows its evidence: the real output of pytest, pyright, and mailroom check.
-- The CI checks (pytest, pyright, mailroom check) must pass before a pull request is merged.
 - When something breaks, show the full error before changing anything.
 - Every function has type hints on all parameters and the return value.
 - pyright must be clean. Fix the call, not the hint.

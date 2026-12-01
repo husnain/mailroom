@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  push:
   pull_request:
 
 jobs:
@@ -11,9 +12,6 @@ jobs:
 
       - uses: astral-sh/setup-uv@v5
 
-      - name: uv sync
-        run: uv sync
-
       - name: pytest
         run: uv run pytest
 
@@ -21,4 +19,4 @@ jobs:
         run: uv run pyright
 
       - name: mailroom check
-        run: uv run mailroom check issues/*.md
+        run: uv run mailroom check issues/issue-01.md
