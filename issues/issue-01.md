@@ -1,4 +1,4 @@
-Subject: MezbanPOS November Update
+Subject: Your first MazbanPOS shift start on Monday, and it is lovely
 Preview: Manage your restaurant more efficiently with MezbanPOS.
 
 Hi {{first_name}},
