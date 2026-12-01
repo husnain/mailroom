@@ -1,0 +1,15 @@
+Subject: MezbanPOS November Update
+Preview: Manage your restaurant more efficiently with MezbanPOS.
+
+Hi {{first_name}},
+
+This month we improved table management and reporting.
+
+[See What's New](http://mezbanpos.com/)
+
+Take care,
+The MezbanPOS Team
+
+You're getting this because you signed up for MezbanPOS updates.
+{{address}}
+Unsubscribe: {{unsubscribe_url}}
