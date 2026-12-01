@@ -16,6 +16,9 @@ management, not an unrelated product or business.
 - Every change goes on a branch and arrives as a pull request.
 - Behaviors first. I give the expected answers, you write them as pytest tests, show them failing, then write the code.
 - I decide the test cases and their expected answers. Never change an expected answer to make a test pass.
+- Tests first: the preview must not repeat the subject.
+- A pull request shows its evidence: the real output of pytest, pyright, and mailroom check.
+- The CI checks (pytest, pyright, mailroom check) must pass before a pull request is merged.
 - When something breaks, show the full error before changing anything.
 - Every function has type hints on all parameters and the return value.
 - pyright must be clean. Fix the call, not the hint.
@@ -41,6 +44,6 @@ Both return `(results, elapsed_seconds)`.
 
 ## How I learn
 
-- I am new to Python. I have completed up to 15.1 of https://agentfactory.panaversity.org/building-ai-workers/programming-fundamentals/ and I update this number as I learn.
+- I am new to Python. I have completed up to 15.8 of https://agentfactory.panaversity.org/building-ai-workers/programming-fundamentals/ and I update this number as I learn.
 - Write only with what I have learned. If something new would really help, stop and tell me its name in one line. I decide.
 - When the code uses something new, show me that piece first and ask me to predict what it does. Stay quiet while I guess. Then run it, and explain a line only when I ask.
